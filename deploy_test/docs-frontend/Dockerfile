@@ -86,19 +86,11 @@ RUN echo "=== Environment Variables ===" && \
     echo "SW_DEACTIVATED=${SW_DEACTIVATED}" && \
     echo "PUBLISH_AS_MIT=${PUBLISH_AS_MIT}"
 
-# Add basePath to Next.js config for deployment under /docs subpath
-# Next.js will generate all routes with /docs/ prefix when basePath is set
-# This ensures router.push() and all navigation uses /docs/ prefix
-# Use BASE_PATH env var (defaults to /docs) for configurability
-RUN BASE_PATH_VALUE="${BASE_PATH:-/docs}" && \
-    sed -i "s/trailingSlash: true,/trailingSlash: true,\n  basePath: \"${BASE_PATH_VALUE}\",/" next.config.js
-
-# Verify basePath was added correctly
-RUN BASE_PATH_VALUE="${BASE_PATH:-/docs}" && \
-    grep -q "basePath: \"${BASE_PATH_VALUE}\"" next.config.js || (echo "ERROR: basePath not found in next.config.js" && exit 1)
-
-# Format the file with Prettier to match code style (required by build)
-RUN yarn prettier --write next.config.js
+# Verify basePath will be read from environment variable
+# The next.config.js file now reads basePath from NEXT_PUBLIC_BASE_PATH
+RUN echo "=== Verifying basePath configuration ===" && \
+    grep -q "basePath: process.env.NEXT_PUBLIC_BASE_PATH" next.config.js || \
+    (echo "ERROR: basePath not configured to read from NEXT_PUBLIC_BASE_PATH in next.config.js" && exit 1)
 
 RUN yarn build
 
