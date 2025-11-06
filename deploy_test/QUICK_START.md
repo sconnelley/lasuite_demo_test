@@ -351,10 +351,13 @@ Set environment variables in Railway dashboard for `docs-backend` service:
 **Email Configuration** (Required for document invitations and notifications):
 
 **Recommended: Resend REST API** (works on Railway which blocks SMTP ports, free tier: 100 emails/day):
-- `DJANGO_EMAIL_BACKEND=core.email_backends.ResendEmailBackend` (default - already set)
 - `RESEND_API_KEY=<your-resend-api-key>` (get from https://resend.com → API Keys → Create API Key)
 - `DJANGO_EMAIL_FROM=noreply@yourdomain.com` (must verify domain with Resend - see https://resend.com/domains)
 - `DJANGO_EMAIL_BRAND_NAME=LaSuite Docs` (Optional)
+
+**Important**: The default `EMAIL_BACKEND` is already set to `core.email_backends.ResendEmailBackend`. If you have `DJANGO_EMAIL_BACKEND` set to `django.core.mail.backends.smtp.EmailBackend`, you must either:
+- **Remove** `DJANGO_EMAIL_BACKEND` from Railway (recommended - uses default Resend backend), OR
+- **Change** `DJANGO_EMAIL_BACKEND` to `core.email_backends.ResendEmailBackend`
 
 **Note**: Railway blocks SMTP ports (25, 587, 465), so the default backend uses Resend's REST API instead of SMTP. This works seamlessly with Django's email system.
 
