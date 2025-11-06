@@ -346,6 +346,7 @@ Set environment variables in Railway dashboard for `docs-backend` service:
 - `LOGOUT_REDIRECT_URL=https://gateway-production-0504.up.railway.app/` (redirects to root after logout)
 - `COLLABORATION_BACKEND_BASE_URL=http://docs-backend.railway.internal:8000`
 - `COLLABORATION_SERVER_SECRET=<generate-secure-secret>` (must match docs-yprovider)
+- `COLLABORATION_API_URL=http://docs-yprovider.railway.internal:4444/api/` (API endpoint for y-provider - use the port that y-provider is running on. If you set `PORT=4444` for y-provider, use `:4444`. Otherwise check Railway dashboard for the actual port)
 - `Y_PROVIDER_API_KEY=<generate-secure-key>` (must match docs-yprovider)
 
 **Email Configuration** (Required for document invitations and notifications):
