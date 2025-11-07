@@ -1,0 +1,21 @@
+{
+  "$schema": "https://railway.app/railway.schema.json",
+  "build": {
+    "builder": "DOCKERFILE",
+    "dockerfilePath": "Dockerfile",
+    "buildCommand": "",
+    "watchPatterns": [],
+    "dockerfileBuildArgs": {
+      "DRIVE_REPO_URL": "https://github.com/sconnelley/lasuite_drive.git",
+      "DRIVE_REPO_BRANCH": "main",
+      "API_ORIGIN": "https://gateway-production-0504.up.railway.app",
+      "API_VERSION": "drive/v1.0"
+    }
+  },
+  "deploy": {
+    "numReplicas": 1,
+    "restartPolicyType": "ON_FAILURE",
+    "restartPolicyMaxRetries": 10
+  }
+}
+

@@ -10,7 +10,7 @@
       "DOCS_REPO_BRANCH": "main",
       "API_ORIGIN": "https://gateway-production-0504.up.railway.app",
       "API_VERSION": "docs/v1.0",
-      "BASE_PATH": "/docs",
+      "NEXT_PUBLIC_BASE_PATH": "/docs",
       "SW_DEACTIVATED": "true",
       "PUBLISH_AS_MIT": "true"
     }

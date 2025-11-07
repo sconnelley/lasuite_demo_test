@@ -1,0 +1,193 @@
+# Simplified Nginx Configuration with Separate OIDC Clients
+# This is an example showing how much simpler the routing becomes
+
+events {
+    worker_connections 1024;
+}
+
+http {
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+
+    # Map to route /assets/ based on referer (still needed for assets)
+    map $http_referer $assets_frontend {
+        default "drive-frontend.railway.internal:8080";
+        ~*/docs/ "docs-frontend.railway.internal:8080";
+        "" "drive-frontend.railway.internal:8080";
+    }
+
+    # Logging, performance, security settings (same as before)
+    # ... (omitted for brevity)
+
+    server {
+        listen 80;
+        listen [::]:80;
+        server_name _;
+
+        # Health check
+        location /health {
+            access_log off;
+            return 200 "Gateway healthy\n";
+            add_header Content-Type text/plain;
+        }
+
+        # Keycloak authentication endpoint
+        location /auth/ {
+            proxy_pass http://keycloak.railway.internal:8080/;
+            # ... (same as before)
+        }
+
+        # ============================================
+        # DRIVE API ROUTES (Simple path-based routing)
+        # ============================================
+        
+        # Drive OIDC callback - simple path match
+        location ~ ^/api/v1\.0/drive/callback/ {
+            # Strip /drive/ prefix when proxying
+            rewrite ^/api/v1\.0/drive/(.*)$ /api/v1.0/$1 break;
+            proxy_pass http://drive-backend.railway.internal:8000;
+            # ... standard proxy headers ...
+        }
+
+        # Drive logout callback
+        location ~ ^/api/v1\.0/drive/logout-callback/ {
+            rewrite ^/api/v1\.0/drive/(.*)$ /api/v1.0/$1 break;
+            proxy_pass http://drive-backend.railway.internal:8000;
+            # ... standard proxy headers ...
+        }
+
+        # Drive authenticate endpoint
+        location = /api/v1.0/drive/authenticate/ {
+            rewrite ^/api/v1\.0/drive/(.*)$ /api/v1.0/$1 break;
+            proxy_pass http://drive-backend.railway.internal:8000;
+            # ... standard proxy headers ...
+        }
+
+        # Drive users endpoint
+        location = /api/v1.0/drive/users/me/ {
+            rewrite ^/api/v1\.0/drive/(.*)$ /api/v1.0/$1 break;
+            proxy_pass http://drive-backend.railway.internal:8000;
+            # ... standard proxy headers ...
+        }
+
+        # Drive config endpoint
+        location = /api/v1.0/drive/config/ {
+            rewrite ^/api/v1\.0/drive/(.*)$ /api/v1.0/$1 break;
+            proxy_pass http://drive-backend.railway.internal:8000;
+            # ... standard proxy headers ...
+        }
+
+        # Drive logout endpoint
+        location = /api/v1.0/drive/logout/ {
+            rewrite ^/api/v1\.0/drive/(.*)$ /api/v1.0/$1 break;
+            proxy_pass http://drive-backend.railway.internal:8000;
+            # ... standard proxy headers ...
+        }
+
+        # Drive API (catch-all for other Drive endpoints)
+        location /api/v1.0/drive/ {
+            rewrite ^/api/v1\.0/drive/(.*)$ /api/v1.0/$1 break;
+            proxy_pass http://drive-backend.railway.internal:8000;
+            # ... standard proxy headers ...
+        }
+
+        # ============================================
+        # DOCS API ROUTES (Simple path-based routing)
+        # ============================================
+        
+        # Docs OIDC callback - simple path match
+        location ~ ^/api/v1\.0/docs/callback/ {
+            # Strip /docs/ prefix when proxying
+            rewrite ^/api/v1\.0/docs/(.*)$ /api/v1.0/$1 break;
+            proxy_pass http://docs-backend.railway.internal:8000;
+            # ... standard proxy headers ...
+        }
+
+        # Docs logout callback
+        location ~ ^/api/v1\.0/docs/logout-callback/ {
+            rewrite ^/api/v1\.0/docs/(.*)$ /api/v1.0/$1 break;
+            proxy_pass http://docs-backend.railway.internal:8000;
+            # ... standard proxy headers ...
+        }
+
+        # Docs authenticate endpoint
+        location = /api/v1.0/docs/authenticate/ {
+            rewrite ^/api/v1\.0/docs/(.*)$ /api/v1.0/$1 break;
+            proxy_pass http://docs-backend.railway.internal:8000;
+            # ... standard proxy headers ...
+        }
+
+        # Docs users endpoint
+        location = /api/v1.0/docs/users/me/ {
+            rewrite ^/api/v1\.0/docs/(.*)$ /api/v1.0/$1 break;
+            proxy_pass http://docs-backend.railway.internal:8000;
+            # ... standard proxy headers ...
+        }
+
+        # Docs config endpoint
+        location = /api/v1.0/docs/config/ {
+            rewrite ^/api/v1\.0/docs/(.*)$ /api/v1.0/$1 break;
+            proxy_pass http://docs-backend.railway.internal:8000;
+            # ... standard proxy headers ...
+        }
+
+        # Docs logout endpoint
+        location = /api/v1.0/docs/logout/ {
+            rewrite ^/api/v1\.0/docs/(.*)$ /api/v1.0/$1 break;
+            proxy_pass http://docs-backend.railway.internal:8000;
+            # ... standard proxy headers ...
+        }
+
+        # Docs API (catch-all for other Docs endpoints)
+        location /api/v1.0/docs/ {
+            rewrite ^/api/v1\.0/docs/(.*)$ /api/v1.0/$1 break;
+            proxy_pass http://docs-backend.railway.internal:8000;
+            # ... standard proxy headers ...
+        }
+
+        # Docs collaboration WebSocket endpoint
+        location /collaboration/ {
+            proxy_pass http://docs-yprovider.railway.internal:4444/;
+            # ... WebSocket headers ...
+        }
+
+        # Assets routing (still uses referer)
+        location /assets/ {
+            proxy_pass http://$assets_frontend;
+            # ... standard proxy headers ...
+        }
+
+        # Frontend routes (same as before)
+        location = /docs {
+            return 301 /docs/;
+        }
+
+        location /docs/ {
+            proxy_pass http://docs-frontend.railway.internal:8080/;
+            # ... standard proxy headers ...
+        }
+
+        location = /drive {
+            return 301 /drive/;
+        }
+
+        location /drive/ {
+            proxy_pass http://drive-frontend.railway.internal:8080/;
+            # ... standard proxy headers ...
+        }
+
+        # Media, generic routes, etc. (same as before)
+        # ...
+    }
+}
+
+# COMPARISON:
+# OLD: ~600+ lines with complex referer/cookie maps and conditional routing
+# NEW: ~300 lines with simple path-based routing
+# 
+# Benefits:
+# - No referer/cookie-based routing complexity
+# - Clear separation: /api/v1.0/drive/* vs /api/v1.0/docs/*
+# - Easier to debug and maintain
+# - Backend code doesn't need changes (gateway strips prefix)
+

@@ -1,0 +1,198 @@
+version: '3.8'
+
+services:
+  gateway:
+    build: ./gateway
+    ports:
+      - "8080:80"
+    depends_on:
+      - frontend
+      - keycloak
+      - drive-frontend
+    networks:
+      - test-network
+
+  frontend:
+    build: ./frontend
+    environment:
+      - PORT=3000
+      - NODE_ENV=development
+      - DATABASE_URL=postgresql://testuser:testpass@postgres:5432/testdb
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - test-network
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: testuser
+      POSTGRES_PASSWORD: testpass
+      POSTGRES_DB: testdb
+      POSTGRES_MULTIPLE_DATABASES: keycloak,drive
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - test-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U testuser -d testdb"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis-data:/data
+    networks:
+      - test-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: minio/minio:latest
+    environment:
+      - MINIO_ROOT_USER=drive
+      - MINIO_ROOT_PASSWORD=password
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    command: minio server --console-address :9001 /data
+    volumes:
+      - minio-data:/data
+    networks:
+      - test-network
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 20s
+      retries: 5
+
+  # Drive Backend
+  drive-backend:
+    # Build context should point to drive repo root
+    # For local testing: ../drive
+    build:
+      context: ../drive
+      dockerfile: Dockerfile
+      target: backend-production
+    command: >
+      sh -c "
+      python manage.py migrate --noinput &&
+      python manage.py collectstatic --noinput &&
+      gunicorn -c /usr/local/etc/gunicorn/drive.py drive.wsgi:application
+      "
+    environment:
+      - DJANGO_CONFIGURATION=Production
+      - DJANGO_SECRET_KEY=test-secret-key-change-in-production
+      - DJANGO_SETTINGS_MODULE=drive.settings
+      - ALLOWED_HOSTS=localhost
+      - CSRF_TRUSTED_ORIGINS=http://localhost:8080
+      - CORS_ALLOWED_ORIGINS=http://localhost:8080
+      - DATABASE_URL=postgresql://testuser:testpass@postgres:5432/drive
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - AWS_S3_ENDPOINT_URL=http://minio:9000
+      - AWS_S3_ACCESS_KEY_ID=drive
+      - AWS_S3_SECRET_ACCESS_KEY=password
+      - AWS_S3_REGION_NAME=us-east-1
+      - AWS_STORAGE_BUCKET_NAME=drive-media-storage
+      - OIDC_RP_CLIENT_ID=drive
+      - OIDC_RP_CLIENT_SECRET=test-secret-change-in-production
+      - OIDC_OP_JWKS_ENDPOINT=http://keycloak:8080/realms/master/protocol/openid-connect/certs
+      - OIDC_OP_AUTHORIZATION_ENDPOINT=http://keycloak:8080/realms/master/protocol/openid-connect/auth
+      - OIDC_OP_TOKEN_ENDPOINT=http://keycloak:8080/realms/master/protocol/openid-connect/token
+      - OIDC_OP_USER_ENDPOINT=http://keycloak:8080/realms/master/protocol/openid-connect/userinfo
+      - OIDC_OP_LOGOUT_ENDPOINT=http://keycloak:8080/realms/master/protocol/openid-connect/logout
+      - LOGIN_REDIRECT_URL=http://localhost:8080/drive/
+      - LOGOUT_REDIRECT_URL=http://localhost:8080/drive/
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    networks:
+      - test-network
+    ports:
+      - "8071:8000"
+
+  # Drive Frontend
+  drive-frontend:
+    build:
+      context: ../drive
+      dockerfile: src/frontend/Dockerfile
+      target: frontend-production
+      args:
+        API_ORIGIN: http://localhost:8080
+    environment:
+      - NEXT_PUBLIC_API_BASE_PATH=/api/drive
+      - NEXT_PUBLIC_API_ORIGIN=http://localhost:8080
+    depends_on:
+      - drive-backend
+    networks:
+      - test-network
+    ports:
+      - "3001:8080"
+
+  # Drive Worker
+  drive-worker:
+    build:
+      context: ../drive
+      dockerfile: Dockerfile
+      target: backend-production
+    command: >
+      celery -A drive.celery_app worker --task-events --beat -l INFO -c 2 -Q celery,default
+    environment:
+      - DJANGO_CONFIGURATION=Production
+      - DJANGO_SECRET_KEY=test-secret-key-change-in-production
+      - DJANGO_SETTINGS_MODULE=drive.settings
+      - DATABASE_URL=postgresql://testuser:testpass@postgres:5432/drive
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - AWS_S3_ENDPOINT_URL=http://minio:9000
+      - AWS_S3_ACCESS_KEY_ID=drive
+      - AWS_S3_SECRET_ACCESS_KEY=password
+      - AWS_S3_REGION_NAME=us-east-1
+      - AWS_STORAGE_BUCKET_NAME=drive-media-storage
+    depends_on:
+      - drive-backend
+      - redis
+    networks:
+      - test-network
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.3
+    command:
+      - start-dev
+      - --http-port=8080
+    environment:
+      - KC_DB=postgres
+      - KC_DB_URL_HOST=postgres
+      - KC_DB_URL_DATABASE=keycloak
+      - KC_DB_USERNAME=testuser
+      - KC_DB_PASSWORD=testpass
+      - KEYCLOAK_ADMIN=admin
+      - KEYCLOAK_ADMIN_PASSWORD=admin
+      - KC_HOSTNAME_STRICT=false
+      - KC_HTTP_ENABLED=true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - test-network
+
+networks:
+  test-network:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:
+

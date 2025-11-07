@@ -24,7 +24,7 @@ RUN git clone --branch ${DOCS_REPO_BRANCH} ${DOCS_REPO_URL} docs
 
 # Pull latest changes to ensure we have the absolute latest commit
 RUN cd docs && git pull origin ${DOCS_REPO_BRANCH} && \
-    echo "=== Building Docs Frontend v.1.0.10 ===" && \
+    echo "=== Building Docs Frontend v.1.0.16 ===" && \
     echo "Git commit: $(git rev-parse HEAD)" && \
     echo "Git commit short: $(git rev-parse --short HEAD)" && \
     echo "Git commit message: $(git log -1 --pretty=%B)" && \
@@ -66,8 +66,10 @@ ENV NEXT_PUBLIC_API_ORIGIN=${API_ORIGIN}
 ARG API_VERSION
 ENV NEXT_PUBLIC_API_VERSION=${API_VERSION}
 
-ARG BASE_PATH=/docs
-ENV NEXT_PUBLIC_BASE_PATH=${BASE_PATH}
+# NEXT_PUBLIC_BASE_PATH can be set as environment variable in Railway
+# Defaults to /docs if not set
+ARG NEXT_PUBLIC_BASE_PATH=/docs
+ENV NEXT_PUBLIC_BASE_PATH=${NEXT_PUBLIC_BASE_PATH}
 
 ARG SW_DEACTIVATED=true
 ENV NEXT_PUBLIC_SW_DEACTIVATED=${SW_DEACTIVATED}
@@ -79,17 +81,16 @@ ENV NEXT_PUBLIC_PUBLISH_AS_MIT=${PUBLISH_AS_MIT}
 RUN echo "=== Environment Variables ===" && \
     echo "API_ORIGIN=${API_ORIGIN}" && \
     echo "API_VERSION=${API_VERSION}" && \
-    echo "BASE_PATH=${BASE_PATH}" && \
+    echo "NEXT_PUBLIC_BASE_PATH=${NEXT_PUBLIC_BASE_PATH}" && \
     echo "NEXT_PUBLIC_API_ORIGIN=${NEXT_PUBLIC_API_ORIGIN}" && \
     echo "NEXT_PUBLIC_API_VERSION=${NEXT_PUBLIC_API_VERSION}" && \
-    echo "NEXT_PUBLIC_BASE_PATH=${NEXT_PUBLIC_BASE_PATH}" && \
     echo "SW_DEACTIVATED=${SW_DEACTIVATED}" && \
     echo "PUBLISH_AS_MIT=${PUBLISH_AS_MIT}"
 
 # Verify basePath will be read from environment variable
 # The next.config.js file now reads basePath from NEXT_PUBLIC_BASE_PATH
 RUN echo "=== Verifying basePath configuration ===" && \
-    grep -q "basePath: process.env.NEXT_PUBLIC_BASE_PATH" next.config.js || \
+    grep -q "basePath.*process.env.NEXT_PUBLIC_BASE_PATH" next.config.js || \
     (echo "ERROR: basePath not configured to read from NEXT_PUBLIC_BASE_PATH in next.config.js" && exit 1)
 
 RUN yarn build
